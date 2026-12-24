@@ -1,89 +1,156 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class SmartSiram extends CI_Controller {
-
-    public function __construct() {
+/* Main application controller for local guest entry, dashboard, and device controls. */
+class SmartSiram extends MY_Controller
+{
+    public function __construct()
+    {
         parent::__construct();
-        $this->load->helper('url');
         $this->load->model('M_Alat');
+        $this->load->model('M_Sistem_Waktu');
     }
 
-    public function dashboard() {
-        $data['alat'] = $this->M_Alat->get_all();
-        $data['alat_aktif'] = $this->M_Alat->get_alat_aktif();
-        $data['total_alat'] = $this->M_Alat->total_alat();
+    public function akun_lokal()
+    {
+        $data = array(
+            'page_title' => 'Akun Lokal - Smart Siram',
+            'active_menu' => 'akun_lokal',
+            'is_guest' => $this->is_guest_session(),
+            'is_login' => $this->is_logged_in(),
+            'display_name' => (string) ($this->session->userdata('nama') ?: 'Tamu'),
+            'sisa_detik' => NULL
+        );
+        $this->load->view('akun_lokal/akun_lokal', $data);
+    }
+
+    public function dashboard()
+    {
+        $this->require_authenticated(TRUE);
+
+        $data = $this->build_view_data('Dashboard - Smart Siram', 'dashboard');
+
+        if ($this->is_guest_session())
+        {
+            $data['alat'] = array(
+                (object) array('id_alat' => 1, 'nama_alat' => 'Pompa Demo Taman', 'kode_alat' => 'DEMO-01', 'status' => 'aktif')
+            );
+            $data['alat_aktif'] = $data['alat'][0];
+            $data['total_alat'] = 1;
+            $data['tanaman_diseram'] = array(
+                (object) array('nama_tanaman' => 'Cabai Rawit (Demo)', 'jam_mulai' => '06:30:00')
+            );
+            $data['jadwal'] = array(
+                (object) array('hari' => 'Setiap Hari', 'jam_mulai' => '06:30:00', 'jam_selesai' => '06:45:00', 'mode' => 'otomatis', 'status' => 'aktif')
+            );
+            $data['chart_counts'] = array('tanaman' => 1, 'area' => 1);
+        }
+        else
+        {
+            $userId = $this->current_user_id();
+            $data['alat'] = $this->M_Alat->get_all_by_user($userId);
+            $data['alat_aktif'] = $this->M_Alat->get_active_device_by_user($userId);
+            $data['total_alat'] = $this->M_Alat->count_active_by_user($userId);
+            $data['tanaman_diseram'] = $this->M_Sistem_Waktu->get_today_watered_plants_by_user($userId);
+            $data['jadwal'] = $this->M_Sistem_Waktu->get_active_schedules_by_user($userId);
+            $data['chart_counts'] = $this->M_Sistem_Waktu->count_active_by_golongan($userId);
+        }
 
         $this->load->view('dashboard/dashboard', $data);
     }
 
-    public function tambah_alat() {
-        $data = [
-            'nama_alat' => $this->input->post('nama_alat'),
-            'kode_alat' => $this->input->post('kode_alat'),
-            'status' => 'nonaktif'
-        ];
-        $this->M_Alat->insert($data);
-        redirect('smartsiram/dashboard');
-    }
+    public function tambah_alat()
+    {
+        $this->require_authenticated(TRUE);
+        $this->require_registered_user('dashboard');
+        $this->require_post('dashboard');
 
-    public function update_status(){
-        
-        $id = $this->input->post('id_alat');
-        $status = $this->input->post('status');
-
-        if (!$id || !$status) {
-            // Kasih error handling biar gak nekat update
-            show_error('ID atau status tidak valid');
+        $userId = $this->current_user_id();
+        if ($this->M_Alat->count_active_by_user($userId) >= 3)
+        {
+            $this->set_flash_error('Maksimal 3 alat aktif per akun.');
+            redirect('dashboard');
+            return;
         }
 
-        // reset semua alat ke nonaktif dulu
-        $this->db->update('tb_alat', ['status' => 'nonaktif']);
+        $this->form_validation->set_rules('nama_alat', 'Nama Alat', 'trim|required|min_length[2]|max_length[100]');
+        $this->form_validation->set_rules('kode_alat', 'Kode Alat', 'trim|required|min_length[2]|max_length[50]');
 
-        // update alat yang dipilih jadi aktif/nonaktif
-        $this->db->where('id_alat', $id)->update('tb_alat', ['status' => $status]);
+        if ($this->form_validation->run() === FALSE)
+        {
+            $this->set_flash_error(validation_errors(' ', ' '));
+            redirect('dashboard');
+            return;
+        }
 
-        redirect('smartsiram/dashboard');
+        $this->M_Alat->insert_for_user(array(
+            'nama_alat' => $this->input->post('nama_alat', TRUE),
+            'kode_alat' => $this->input->post('kode_alat', TRUE),
+            'status' => 'nonaktif'
+        ), $userId);
+
+        $this->set_flash_success('Alat berhasil ditambahkan.');
+        redirect('dashboard');
     }
 
-    public function hapus_alat() {
-        $id = $this->input->post('id_alat');
-        $this->M_Alat->delete($id);
-        redirect('smartsiram/dashboard');
+    public function update_status()
+    {
+        $this->require_authenticated(TRUE);
+        $this->require_registered_user('dashboard');
+        $this->require_post('dashboard');
+
+        $this->form_validation->set_rules('id_alat', 'Alat', 'trim|required|is_natural_no_zero');
+        $this->form_validation->set_rules('status', 'Status', 'trim|required|in_list[aktif,nonaktif]');
+
+        if ($this->form_validation->run() === FALSE)
+        {
+            $this->set_flash_error('Input alat atau status tidak valid.');
+            redirect('dashboard');
+            return;
+        }
+
+        $idAlat = (int) $this->input->post('id_alat', TRUE);
+        $status = $this->input->post('status', TRUE);
+        $userId = $this->current_user_id();
+
+        $updated = $this->M_Alat->update_device_status($idAlat, $userId, $status);
+        if (!$updated)
+        {
+            $this->set_flash_error('Alat tidak ditemukan atau Anda tidak memiliki akses.');
+            redirect('dashboard');
+            return;
+        }
+
+        $this->set_flash_success('Status alat berhasil diperbarui.');
+        redirect('dashboard');
     }
 
-    public function sistem_waktu() {
-        $this->load->model('M_Tanaman');
-        $this->load->model('M_Area_Tanaman');
+    public function hapus_alat()
+    {
+        $this->require_authenticated(TRUE);
+        $this->require_registered_user('dashboard');
+        $this->require_post('dashboard');
 
-        $data['tanaman'] = $this->M_Tanaman->get_all();
-        $data['area'] = $this->M_Area_Tanaman->get_all();
-        
-        $this->load->view('sistem_waktu/sistem_waktu', $data);
-    }
+        $this->form_validation->set_rules('id_alat', 'Alat', 'trim|required|is_natural_no_zero');
+        if ($this->form_validation->run() === FALSE)
+        {
+            $this->set_flash_error('ID alat tidak valid.');
+            redirect('dashboard');
+            return;
+        }
 
-    public function tanaman() {
-        $this->load->model('M_Tanaman');
-        $data['tanaman'] = $this->M_Tanaman->get_all();
-        $this->load->view('tanaman/tanaman', $data);
-    }
+        $idAlat = (int) $this->input->post('id_alat', TRUE);
+        $userId = $this->current_user_id();
 
-    public function area_tanaman() {
-        $this->load->model('M_Area_Tanaman');
-        $data['area'] = $this->M_Area_Tanaman->get_all();        
-        $data['tanaman'] = $this->M_Area_Tanaman->get_tanaman(); 
-        $this->load->view('area_tanaman/area_tanaman', $data);           
-    }
+        if ($this->M_Alat->get_by_id_and_user($idAlat, $userId) === NULL)
+        {
+            $this->set_flash_error('Alat tidak ditemukan atau Anda tidak memiliki akses.');
+            redirect('dashboard');
+            return;
+        }
 
-    public function akun_lokal() {
-        $this->load->view('akun_lokal/akun_lokal');
-    }
-
-    public function login() {
-        $this->load->view('auth/login');
-    }
-
-    public function daftar() {
-        $this->load->view('auth/daftar');
+        $this->M_Alat->soft_delete_for_user($idAlat, $userId);
+        $this->set_flash_success('Alat berhasil dihapus.');
+        redirect('dashboard');
     }
 }

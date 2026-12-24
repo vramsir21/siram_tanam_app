@@ -1,4 +1,10 @@
 .DS_Store
+.env
+.env.local
+*.bak
+*.log
+.vscode/
+node_modules/
 
 application/cache/*
 !application/cache/index.html

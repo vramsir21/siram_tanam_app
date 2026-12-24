@@ -1,104 +1,84 @@
-<?php include(APPPATH . 'views/inc/header.php'); ?>
+<?php $this->load->view('inc/header'); ?>
 
-<div class="main-content">
-    <h1 class="mb-4">🌱 Data Tanaman</h1>
-
-    <?php if ($this->session->flashdata('success')): ?>
-        <div class="alert alert-success"><?= $this->session->flashdata('success'); ?></div>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 fw-bold mb-0"><i class="bi bi-flower1 me-2 text-success"></i>Data Tanaman</h1>
+    <?php if (empty($is_guest)): ?>
+        <a href="<?= site_url('tanaman/tambah') ?>" class="btn btn-success">
+            <i class="bi bi-plus-circle me-1"></i>Tambah Tanaman
+        </a>
     <?php endif; ?>
-    <?php if ($this->session->flashdata('error')): ?>
-        <div class="alert alert-danger"><?= $this->session->flashdata('error'); ?></div>
-    <?php endif; ?>
+</div>
 
-    <!-- Countdown masa trial akun lokal (guest) -->
-    <?php if ($this->session->userdata('is_guest') && isset($sisa_detik)): ?>
-      <div class="text-center mb-4">
-        <h5 class="fw-bold">⏳ Masa trial akun lokal:</h5>
-        <div id="countdown" class="fs-4 text-danger"></div>
-      </div>
-      <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-      <script>
-        let sisa = <?= $sisa_detik ?>;
-        function pad(n) {return n<10?'0'+n:n}
-        function updateCountdown() {
-          if (sisa <= 0) {
-            document.getElementById('countdown').innerHTML = "Trial habis!";
-            setTimeout(function(){ location.href = "<?= site_url('auth/daftar') ?>"; }, 2000);
-            return;
-          }
-          let d = Math.floor(sisa/86400), h = Math.floor((sisa%86400)/3600), m = Math.floor((sisa%3600)/60), s2 = sisa%60;
-          document.getElementById('countdown').innerHTML = `${pad(d)} hari ${pad(h)}:${pad(m)}:${pad(s2)}`;
-          if (sisa === 1800) {
-            if (typeof Swal !== "undefined") {
-              Swal.fire({
-                icon: 'warning',
-                title: '⏰ Waktu akun lokal tinggal 30 menit!',
-                text: 'Segera daftar akun untuk akses penuh dashboard.',
-                timer: 8000,
-                timerProgressBar: true,
-                showConfirmButton: false
-              });
-            } else {
-              alert("⏰ Waktu akun lokal tinggal 30 menit lagi! Segera daftar akun untuk akses penuh.");
-            }
-          }
-          sisa--;
-          setTimeout(updateCountdown, 1000);
-        }
-        updateCountdown();
-      </script>
-    <?php endif; ?>
+<?php if (!empty($is_guest)): ?>
+    <div class="alert alert-warning mb-4">
+        Mode tamu hanya dapat melihat data contoh. Silakan <a href="<?= site_url('auth/daftar') ?>" class="fw-bold">daftar akun</a> untuk mengelola tanaman Anda.
+    </div>
+<?php endif; ?>
 
-    <!-- Tombol tambah hanya untuk user registered -->
-    <?php if (!$this->session->userdata('is_guest')): ?>
-        <a href="<?= site_url('tanaman/tambah') ?>" class="btn btn-primary mb-3">➕ Tambah Tanaman</a>
-    <?php else: ?>
-        <div class="alert alert-warning mb-3">
-            Fitur tambah/edit/hapus hanya untuk pengguna yang sudah daftar akun.<br>
-            <a href="<?= site_url('auth/daftar') ?>" class="btn btn-sm btn-success mt-2">Daftar Sekarang</a>
-        </div>
-    <?php endif; ?>
-
-    <div class="card shadow-sm border-0 mb-4">
-        <div class="card-body">
-            <div class="table-responsive">
-                <table class="table table-bordered align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>No</th>
-                            <th>Nama Tanaman</th>
-                            <th>Jenis</th>
-                            <th>Lokasi</th>
-                            <?php if (!$this->session->userdata('is_guest')): ?>
-                                <th>Aksi</th>
-                            <?php endif; ?>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php $no=1; foreach ($tanaman as $t): ?>
-                        <tr>
-                            <td><?= $no++ ?></td>
-                            <td><?= $t->nama_tanaman ?></td>
-                            <td><?= $t->jenis ?></td>
-                            <td><?= $t->lokasi ?></td>
-                            <?php if (!$this->session->userdata('is_guest')): ?>
-                            <td>
-                                <a href="<?= site_url('tanaman/edit/'.$t->id_tanaman) ?>" class="btn btn-warning btn-sm">Edit</a>
-                                <a href="<?= site_url('tanaman/hapus/'.$t->id_tanaman) ?>" class="btn btn-danger btn-sm" onclick="return confirm('Yakin hapus?')">Hapus</a>
-                            </td>
-                            <?php endif; ?>
-                        </tr>
-                        <?php endforeach; ?>
-                        <?php if (empty($tanaman)): ?>
-                        <tr>
-                            <td colspan="<?= $this->session->userdata('is_guest') ? 4 : 5 ?>" class="text-center text-muted">Belum ada data tanaman.</td>
-                        </tr>
+<div class="card shadow-sm border-0">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle js-datatable">
+                <thead class="table-light">
+                    <tr>
+                        <th>No</th>
+                        <th>Nama Tanaman</th>
+                        <th>Jenis</th>
+                        <th>Lokasi</th>
+                        <?php if (empty($is_guest)): ?>
+                            <th>Aksi</th>
                         <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!empty($tanaman)): $no = 1; ?>
+                        <?php foreach ($tanaman as $t): ?>
+                            <tr>
+                                <td><?= $no++ ?></td>
+                                <td><?= format_title_text($t->nama_tanaman) ?></td>
+                                <td><?= format_sentence_text($t->jenis) ?></td>
+                                <td><?= format_title_text($t->lokasi) ?></td>
+                                <?php if (empty($is_guest)): ?>
+                                    <td>
+                                        <a href="<?= site_url('tanaman/edit/' . (int) $t->id_tanaman) ?>" class="btn btn-warning btn-sm">
+                                            <i class="bi bi-pencil"></i> Edit
+                                        </a>
+                                        <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalHapusTanaman<?= (int) $t->id_tanaman ?>">
+                                            <i class="bi bi-trash"></i> Hapus
+                                        </button>
+                                    </td>
+                                <?php endif; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
 
-<?php include(APPPATH . 'views/inc/footer.php'); ?>
+<?php if (empty($is_guest) && !empty($tanaman)): ?>
+    <?php foreach ($tanaman as $t): ?>
+        <div class="modal fade" id="modalHapusTanaman<?= (int) $t->id_tanaman ?>" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Konfirmasi Hapus</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        Yakin ingin menghapus tanaman <strong><?= format_title_text($t->nama_tanaman) ?></strong>?
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Kembali</button>
+                        <?= form_open('tanaman/hapus/' . (int) $t->id_tanaman) ?>
+                            <button type="submit" class="btn btn-danger">Hapus</button>
+                        <?= form_close() ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+    <?php endforeach; ?>
+<?php endif; ?>
+
+<?php $this->load->view('inc/footer'); ?>

@@ -1,30 +1,60 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class M_Alat extends CI_Model {
+/* Device management model with user scoping and transactional active-device switching. */
+class M_Alat extends MY_Model
+{
+    protected $table = 'tb_alat';
+    protected $primaryKey = 'id_alat';
 
-    public function get_all() {
-        return $this->db->get('tb_alat')->result();
+    public function count_active_by_user($userId)
+    {
+        $this->db->where('user_id', (int) $userId);
+        $this->db->where('deleted_at IS NULL', NULL, FALSE);
+        return (int) $this->db->count_all_results($this->table);
     }
 
-    public function get_alat_aktif() {
-        return $this->db->get_where('tb_alat', ['status' => 'aktif'])->row();
+    public function get_active_device_by_user($userId)
+    {
+        $this->db->where('user_id', (int) $userId);
+        $this->db->where('status', 'aktif');
+        $this->db->where('deleted_at IS NULL', NULL, FALSE);
+        $this->db->order_by('id_alat', 'ASC');
+        return $this->db->get($this->table)->row();
     }
 
-    public function insert($data) {
-        return $this->db->insert('tb_alat', $data);
-    }
+    public function update_device_status($idAlat, $userId, $status)
+    {
+        $device = $this->get_by_id_and_user($idAlat, $userId);
+        if ($device === NULL)
+        {
+            return FALSE;
+        }
 
-    public function update_status($id, $status) {
-        $this->db->update('tb_alat', ['status' => 'nonaktif']); // reset semua
-        return $this->db->update('tb_alat', ['status' => $status], ['id_alat' => $id]);
-    }
+        $now = date('Y-m-d H:i:s');
+        $this->db->trans_start();
 
-    public function delete($id) {
-        return $this->db->delete('tb_alat', ['id_alat' => $id]);
-    }
+        if ($status === 'aktif')
+        {
+            $this->db->where('user_id', (int) $userId);
+            $this->db->where('deleted_at IS NULL', NULL, FALSE);
+            $this->db->update($this->table, array(
+                'status' => 'nonaktif',
+                'updated_at' => $now,
+                'updated_by' => (int) $userId
+            ));
+        }
 
-    public function total_alat() {
-        return $this->db->count_all('tb_alat');
+        $this->db->where('id_alat', (int) $idAlat);
+        $this->db->where('user_id', (int) $userId);
+        $this->db->where('deleted_at IS NULL', NULL, FALSE);
+        $this->db->update($this->table, array(
+            'status' => $status,
+            'updated_at' => $now,
+            'updated_by' => (int) $userId
+        ));
+
+        $this->db->trans_complete();
+        return $this->db->trans_status();
     }
 }

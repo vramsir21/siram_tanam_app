@@ -73,20 +73,27 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 $active_group = 'default';
 $query_builder = TRUE;
 
+$dbHost = getenv('DB_HOST');
+$dbUser = getenv('DB_USER');
+$dbPass = getenv('DB_PASS');
+$dbName = getenv('DB_NAME');
+$dbPort = getenv('DB_PORT');
+
 $db['default'] = array(
 	'dsn'	=> '',
-	'hostname' => 'localhost',
-	'username' => 'root',
-	'password' => '',
-	'database' => 'siram_tanaman_app',
+	'hostname' => ($dbHost !== FALSE && $dbHost !== '') ? $dbHost : '127.0.0.1',
+	'username' => ($dbUser !== FALSE && $dbUser !== '') ? $dbUser : 'root',
+	'password' => ($dbPass !== FALSE) ? $dbPass : '',
+	'database' => ($dbName !== FALSE && $dbName !== '') ? $dbName : 'siram_tanaman_app',
+	'port' => ($dbPort !== FALSE && $dbPort !== '') ? (int) $dbPort : 3306,
 	'dbdriver' => 'mysqli',
 	'dbprefix' => '',
 	'pconnect' => FALSE,
 	'db_debug' => (ENVIRONMENT !== 'production'),
 	'cache_on' => FALSE,
 	'cachedir' => '',
-	'char_set' => 'utf8',
-	'dbcollat' => 'utf8_general_ci',
+	'char_set' => 'utf8mb4',
+	'dbcollat' => 'utf8mb4_unicode_ci',
 	'swap_pre' => '',
 	'encrypt' => FALSE,
 	'compress' => FALSE,

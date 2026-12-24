@@ -53,7 +53,49 @@
  *
  * NOTE: If you change these, also change the error_reporting() code below
  */
-	define('ENVIRONMENT', isset($_SERVER['CI_ENV']) ? $_SERVER['CI_ENV'] : 'development');
+$envFilePath = __DIR__ . '/.env';
+if (is_file($envFilePath) && is_readable($envFilePath))
+{
+	$envLines = file($envFilePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+	if ($envLines !== FALSE)
+	{
+		foreach ($envLines as $envLine)
+		{
+			$trimmedLine = trim($envLine);
+			if ($trimmedLine === '' || strpos($trimmedLine, '#') === 0)
+			{
+				continue;
+			}
+			$separatorPos = strpos($trimmedLine, '=');
+			if ($separatorPos === FALSE)
+			{
+				continue;
+			}
+			$envKey = trim(substr($trimmedLine, 0, $separatorPos));
+			$envVal = trim(substr($trimmedLine, $separatorPos + 1));
+			if (
+				(substr($envVal, 0, 1) === '"' && substr($envVal, -1) === '"')
+				|| (substr($envVal, 0, 1) === "'" && substr($envVal, -1) === "'")
+			)
+			{
+				$envVal = substr($envVal, 1, -1);
+			}
+			if ($envKey !== '' && getenv($envKey) === FALSE)
+			{
+				putenv($envKey . '=' . $envVal);
+				$_ENV[$envKey] = $envVal;
+				$_SERVER[$envKey] = $envVal;
+			}
+		}
+	}
+}
+
+$appEnvironment = getenv('CI_ENV');
+if ($appEnvironment === FALSE || $appEnvironment === '')
+{
+	$appEnvironment = 'development';
+}
+define('ENVIRONMENT', $appEnvironment);
 
 /*
  *---------------------------------------------------------------
@@ -66,7 +108,7 @@
 switch (ENVIRONMENT)
 {
 	case 'development':
-		error_reporting(-1);
+		error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 		ini_set('display_errors', 1);
 	break;
 
